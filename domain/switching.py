@@ -56,6 +56,27 @@ def routing(conn, body, role):
     return allocation(conn, route, topology.now())
 
 
+def slip(conn, body, role):
+    ref(body.get("request"), "request")
+    pending = order(conn, body, role)
+    if pending["applied_generation"] is not None:
+        return {**pending, "state": "applied"}
+    current = policy(conn, pending["route"])
+    timestamp = topology.now()
+    state = "open"
+    if timestamp >= pending["expires_at"]:
+        state = "expired"
+    elif current["generation"] != pending["observed_generation"]:
+        state = "superseded"
+    else:
+        verified = probes.eligibility(conn, pending["target"], pending["route"], current, timestamp)
+        if (verified["sequence_watermark"], verified["probe"], verified["authority_watermark"]) != (
+            pending["observed_watermark"], pending["observed_probe"], pending["authority_bookmark"]
+        ):
+            state = "void_changed_provenance"
+    return {**pending, "state": state, "remaining_seconds": max(0, pending["expires_at"] - timestamp)}
+
+
 def propose(conn, body, role):
     route = ref(body.get("route"), "route")
     request = ref(body.get("request"), "request")
@@ -65,6 +86,23 @@ def propose(conn, body, role):
     if existing:
         if (existing["route"], existing["target"], existing["observed_generation"]) != (route, target, expected):
             fail("Cutover order was previously assigned to another review", "cutover_reuse", 409)
+        # A confirmed slip is immutable history; retrying it returns the same
+        # receipt and never opens another docket.
+        if existing["applied_generation"] is not None:
+            return dict(existing)
+        timestamp = topology.now()
+        rules = policy(conn, route)
+        if timestamp >= existing["expires_at"]:
+            fail("Cutover order expired before confirmation; submit a fresh review slip", "cutover_expired", 409)
+        if rules["generation"] != existing["observed_generation"]:
+            fail("Routing policy changed after cutover review", "stale_policy", 409)
+        verified = probes.eligibility(conn, target, route, rules, timestamp)
+        if not verified["eligible"]:
+            fail("Destination has become unsafe since cutover review", "unsafe_target", 409)
+        if (verified["sequence_watermark"], verified["probe"], verified["authority_watermark"]) != (
+            existing["observed_watermark"], existing["observed_probe"], existing["authority_bookmark"]
+        ):
+            fail("Watermark or rescission changed after review; the unconfirmed slip is void", "changed_provenance", 409)
         return dict(existing)
     rules = policy(conn, route)
     if rules["generation"] != expected:

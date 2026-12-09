@@ -22,6 +22,7 @@ python3 -m app demo
 python3 -m app commands --role operator
 python3 -m app call regional-watermark --role operator --body '{"route":"WHARF-LINK","deployment":"EAST-EDGE"}'
 python3 -m app call active-source --role operator --body '{"route":"WHARF-LINK"}'
+python3 -m app call review-shift --role operator --body '{"review":"SHIFT-0615","route":"WHARF-LINK","sailing_at":1728289800,"queries":["floating willow floor","柳湾 临时 码头"]}'
 python3 -m unittest -v
 ```
 
@@ -31,6 +32,6 @@ HTTP 接口登录 `POST /session` 后，使用授权头调用 `POST /commands/<�
 
 ## 持久化
 
-SQLite WAL 分别记录港务上游、每个区域的连续副本水位及索引、探测记录和航线切换签单。检索使用词频和覆盖度加权，先按航线和出航时间筛选候选，再以当前权威公告状态拦截撤销或改版。多余空白和全角字符统一规范化，中文码头俗称进入加权查询。
+SQLite WAL 分别记录港务上游、每个区域的连续副本水位及索引、探测记录、航线切换签单和换班复核回执。检索使用词频和覆盖度加权，先按航线和出勤时间筛选候选，再以当前权威公告状态拦截撤销或改版。多余空白和全角字符统一规范化，中文码头俗称内部空格不影响分词与排名。查询结果与换班复核都带 `coverage`，说明所供源是否已持有权威最新序列；源落后时缺失的公告不会被当作已提供。
 
 业务代码位于 `domain/`，通用 HTTP、权限和存储运行时位于 `runtime/`。许可见 [LICENSE](LICENSE)。

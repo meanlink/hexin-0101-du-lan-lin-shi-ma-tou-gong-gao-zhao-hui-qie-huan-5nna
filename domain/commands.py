@@ -24,10 +24,12 @@ OPERATIONS = {
     "set-route-policy": (switching.configure, ADMIN),
     "active-source": (switching.routing, STAFF),
     "review-cutover": (switching.propose, STAFF),
-    "cutover-slip": (switching.order, STAFF),
+    "cutover-slip": (switching.slip, STAFF),
     "confirm-cutover": (switching.promote, ADMIN),
     "search-ferry-notices": (searching.search, ALL),
     "recheck-notice": (searching.verify_notice, ALL),
+    "review-shift": (searching.shift_review, STAFF),
+    "shift-review-docket": (searching.shift_review_note, STAFF),
 }
 
 NO_REPLAY = {

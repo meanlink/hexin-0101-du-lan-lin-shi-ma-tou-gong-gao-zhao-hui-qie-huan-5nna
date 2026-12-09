@@ -9,6 +9,19 @@
 7. 06:29，东岸消费撤单、再次探测。运行员提交切换签单，主管核对观测的流量代次和水位后确认。
 8. 上游或候选探测在签单到确认间变化时，重新核对。超过 90 秒的签单也必须重提。
 
+## 换班复核
+
+班前用一次 `review-shift` 把当班的俗称查询和当前有效公告一起核对，结果按复核单号存档，可随时用 `shift-review-docket` 回查：
+
+```sh
+python3 -m app call review-shift --role operator --body '{"review":"SHIFT-0615","route":"WHARF-LINK","sailing_at":1728289800,"queries":["floating willow floor","柳湾 临时 码头","…共 80 条…"]}'
+python3 -m app call shift-review-docket --role operator --body '{"review":"SHIFT-0615"}'
+```
+
+复核回执写明本次由哪个源回答（`source_mode`/`source_deployment`）以及 `coverage`：`complete` 为真表示该源水位已到权威水位，否则 `missing_sequences` 列出它尚未持有的最新通告。投稿人员不得把 `complete` 为假的空结果当成「没有公告」。同一 `review` 号与同一查询集重复提交返回原回执，不会重复出单；换成别的查询集会被 `shift_review_reuse` 拒绝。
+
+中文俗称内部多打几个空格不影响分词和排名：`柳湾 临时 码头`、`柳湾临时码头`、`柳 湾 临 时 码 头` 得到同一组结果，前两条浮台公告 `TEMP-17`、`ADVISE-04` 不会因此换位或消失。1200 条公告规模下，80 条查询在两种输入写法各自都能在 4 秒内出结果。
+
 查询 API 的 `source_unavailable` 是有预期的结构化降级状态。投放人员应把它映射到人工柜台提示。旧详情可传上次返回的 `authority_sequence` 调 `recheck-notice`。部署探测应由外部区域观测周期调用 `probe-deployment`，定期以最新水位和实际结果更新。
 
 当探测发现可读源的前缀内容与权威序列不一致时，用 `rebuild-worklist` 查具体分区和探测单号。主管用 `rebuild-verified-index` 从该分区已验章的连续到达段回放索引，并保留不可改写的重建回执。重建完成后仍需要运行员重新探测，才能恢复检索资格。

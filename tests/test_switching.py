@@ -1,4 +1,4 @@
-from domain.seed import EAST, NORTH, POLICY, ROUTE
+from domain.seed import EAST, POLICY, ROUTE
 from tests import FerryCase
 
 
@@ -64,3 +64,29 @@ class CutoverTests(FerryCase):
         self.call("confirm-cutover", {"request": "REV-RETRY"})
         previous = self.plan("REV-RETRY")
         self.assertEqual(previous["applied_generation"], 2)
+
+    def test_unconfirmed_slip_is_void_once_the_authority_watermark_moves(self):
+        self.repair_east()
+        self.plan("REV-VOID")
+        self.publish()
+        self.refuses("review-cutover", {"request": "REV-VOID", "route": ROUTE, "target": EAST,
+                                        "generation": 1}, "changed_provenance", "operator")
+        slip = self.call("cutover-slip", {"request": "REV-VOID"}, "operator")
+        self.assertEqual(slip["state"], "void_changed_provenance")
+
+    def test_expired_slip_cannot_be_retried_under_the_same_reference(self):
+        self.repair_east()
+        self.plan("REV-LAPSE")
+        self.instant += 90
+        self.refuses("review-cutover", {"request": "REV-LAPSE", "route": ROUTE, "target": EAST,
+                                        "generation": 1}, "cutover_expired", "operator")
+        slip = self.call("cutover-slip", {"request": "REV-LAPSE"}, "operator")
+        self.assertEqual(slip["state"], "expired")
+        self.assertEqual(slip["remaining_seconds"], 0)
+
+    def test_open_slip_reports_remaining_lease(self):
+        self.repair_east()
+        self.plan("REV-OPEN")
+        slip = self.call("cutover-slip", {"request": "REV-OPEN"}, "operator")
+        self.assertEqual(slip["state"], "open")
+        self.assertEqual(slip["remaining_seconds"], 90)
